@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://vrbm.net; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Mesmer: who wrote this?</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mesmer">
+<meta property="og:title" content="Mesmer: who wrote this?">
+<meta property="og:description" content="Paste text to see whether a person or an AI wrote it. Highlights the AI-written and AI-edited passages.">
+<meta name="description" content="Paste text to see whether a person or an AI wrote it. Highlights the AI-written and AI-edited passages.">
+<style>
+  :root {
+    --paper: #edf0f4;
+    --sheet: #fbfcfd;
+    --ink: #1d2942;
+    --slate: #66728a;
+    --rule: #d3d9e2;
+    --pink: #ff4fa0;      /* AI-written highlighter */
+    --yellow: #f1d548;    /* AI-edited highlighter */
+    --green: #2f8f6a;     /* human */
+    --serif: "Iowan Old Style", "Charter", "Palatino", Georgia, serif;
+    --sans: "Avenir Next", "Avenir", "Segoe UI", system-ui, sans-serif;
+    --cond: "Avenir Next Condensed", "Arial Narrow", "Avenir Next", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #141a26; --sheet: #1b2232; --ink: #e5e9f0; --slate: #93a0b8; --rule: #2c3549; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body { font: 17px/1.55 var(--sans); padding: 40px 20px 64px; }
+  main { max-width: 760px; margin: 0 auto; }
+
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  header h1 { font: 700 40px/1 var(--cond); letter-spacing: -0.01em; margin: 0; }
+  header p { margin: 0; color: var(--slate); font-size: 15px; }
+  header a { color: var(--ink); }
+
+  .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 3px; position: relative; }
+  textarea {
+    display: block; width: 100%; min-height: 240px; resize: vertical; border: 0; background: transparent;
+    color: var(--ink); font: 18px/1.65 var(--serif); padding: 22px 24px 40px; outline: none;
+  }
+  textarea::placeholder { color: var(--slate); }
+  .count { position: absolute; right: 14px; bottom: 10px; font-size: 13px; color: var(--slate); pointer-events: none; }
+  .sheet:focus-within { border-color: var(--ink); }
+
+  .actions { display: flex; gap: 10px; align-items: center; margin: 14px 0 0; flex-wrap: wrap; }
+  button {
+    font: 600 15px/1 var(--sans); padding: 12px 18px; border-radius: 3px; cursor: pointer;
+    border: 1px solid var(--ink); background: var(--ink); color: var(--sheet);
+  }
+  button.quiet { background: transparent; color: var(--ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, a:focus-visible, textarea:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+  .hint { color: var(--slate); font-size: 13px; margin-left: auto; }
+  .status { min-height: 24px; margin: 14px 0 0; color: var(--slate); font-size: 15px; }
+  .status.err { color: #c0392b; }
+
+  #result { margin-top: 28px; display: none; }
+  #result.show { display: block; }
+  .verdict { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  .verdict b {
+    font: 800 clamp(48px, 11vw, 92px)/0.9 var(--cond); letter-spacing: -0.03em;
+    background-repeat: no-repeat; background-size: 100% 38%; background-position: 0 82%;
+    padding: 0 4px;
+  }
+  .verdict b.ai { background-image: linear-gradient(color-mix(in srgb, var(--pink) 55%, transparent), color-mix(in srgb, var(--pink) 55%, transparent)); }
+  .verdict b.ai_edited { background-image: linear-gradient(color-mix(in srgb, var(--yellow) 75%, transparent), color-mix(in srgb, var(--yellow) 75%, transparent)); }
+  .verdict b.human { color: var(--green); }
+  .verdict span { color: var(--slate); font-size: 15px; }
+  @media (prefers-reduced-motion: no-preference) {
+    #result.show .verdict b { animation: swipe .5s ease-out both; }
+    @keyframes swipe { from { background-size: 0% 38%; } to { background-size: 100% 38%; } }
+  }
+
+  .split { display: flex; height: 10px; margin: 18px 0 8px; border-radius: 2px; overflow: hidden; background: var(--rule); }
+  .split i { display: block; height: 100%; }
+  .split .h { background: var(--green); } .split .a { background: var(--pink); } .split .e { background: var(--yellow); }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--slate); }
+  .legend em { font-style: normal; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+  .marked { margin-top: 22px; padding: 22px 24px; font: 18px/1.75 var(--serif); }
+  .marked mark { color: inherit; background: none; padding: 0 1px; border-radius: 2px; }
+  .marked mark.ai { background: color-mix(in srgb, var(--pink) calc(var(--s) * 45%), transparent); }
+  .marked mark.ai_edited { background: color-mix(in srgb, var(--yellow) calc(var(--s) * 70%), transparent); }
+  .marked .note { display: block; margin-top: 14px; font: 14px/1.5 var(--sans); color: var(--slate); }
+
+
+  .shot { margin: 40px 0 0; }
+  .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 10px 30px rgba(29,41,66,.14); }
+  .shot figcaption { margin-top: 10px; font-size: 14px; color: var(--slate); max-width: 66ch; }
+  .shot figcaption b { color: var(--ink); }
+  .shot + .elsewhere { margin-top: 18px; }
+  .elsewhere { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 34px; }
+  .elsewhere a.card { display: block; text-decoration: none; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-left: 4px solid var(--pink); border-radius: 3px; padding: 16px 18px; }
+  .elsewhere a.card.mail { border-left-color: var(--yellow); }
+  .elsewhere a.card:hover { border-color: var(--ink); border-left-color: var(--pink); }
+  .elsewhere a.card.mail:hover { border-left-color: var(--yellow); }
+  .elsewhere b { display: block; font: 700 19px/1.2 var(--cond); margin-bottom: 6px; }
+  .elsewhere span { display: block; font-size: 14px; line-height: 1.45; color: var(--slate); }
+  .elsewhere u { display: inline-block; margin-top: 10px; text-decoration: none; font-weight: 600; font-size: 14px; color: var(--ink); border-bottom: 2px solid var(--pink); }
+  .elsewhere a.mail u { border-bottom-color: var(--yellow); }
+  @media (max-width: 620px) { .elsewhere { grid-template-columns: 1fr; } }
+
+  footer { margin-top: 40px; font-size: 14px; color: var(--slate); border-top: 1px solid var(--rule); padding-top: 16px; }
+  footer p { margin: 0 0 8px; max-width: 66ch; }
+  footer a { color: var(--ink); }
+  @media (max-width: 520px) { body { padding: 24px 14px 48px; } .hint { display: none; } textarea, .marked { padding: 16px; } }
+  .key { margin: 0 0 18px; padding: 16px 18px; background: var(--sheet); border: 1px solid var(--rule); border-left: 4px solid var(--pink); border-radius: 3px; }
+  .key[hidden] { display: none; }
+  .key label { display: block; font-size: 15px; margin-bottom: 8px; }
+  .key div { display: flex; gap: 10px; }
+  .key input { flex: 1; min-width: 0; font: 15px var(--sans); padding: 10px 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; }
+  .forget { font: inherit; padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mesmer</h1>
+    <p>Did a person or an AI write it? Runs <a href="https://huggingface.co/mesmertech/mesmer-ai-detector-9b" rel="noreferrer">Mesmer AI Detector 9B</a>.</p>
+  </header>
+
+  <form class="key" id="keybox" hidden>
+    <label for="k">Paste your Mesmer link or key. It stays in this browser.</label>
+    <div><input id="k" type="password" autocomplete="off" spellcheck="false"><button>Save</button></div>
+  </form>
+
+  <div class="sheet">
+    <label for="t" style="position:absolute;left:-9999px">Text to check</label>
+    <textarea id="t" placeholder="Paste an email, essay, review or message." autofocus></textarea>
+    <div class="count" id="count"></div>
+  </div>
+
+  <div class="actions">
+    <button id="go">Check text</button>
+    <button id="paste" class="quiet">Paste and check</button>
+    <button id="clear" class="quiet">Clear</button>
+    <span class="hint">⌘ Return to check</span>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+
+  <section id="result" aria-live="polite">
+    <div class="verdict"><b id="vword"></b><span id="vsub"></span></div>
+    <div class="split" id="split" aria-hidden="true"><i class="h"></i><i class="a"></i><i class="e"></i></div>
+    <div class="legend" id="legend"></div>
+    <div class="sheet marked" id="marked"></div>
+  </section>
+
+  <figure class="shot">
+    <a href="#" data-install="browser"><img src="userscript-demo.webp" width="1600" height="1546" loading="lazy" alt="A web article with the Mesmer userscript running: one paragraph highlighted pink and tagged AI, one sentence highlighted yellow and tagged Mixed, a reply box badged AI 94%, and a corner pill reading Mixed, 2 passages flagged."></a>
+    <figcaption><b>On every page you read.</b> The userscript will highlight the text that seems AI-generated and give it the tag of AI or Mixed. It will also summarize the page with a corner pill. Text boxes will also get the same pill when you type in them.</figcaption>
+  </figure>
+
+  <nav class="elsewhere" aria-label="Mesmer in other places">
+    <a class="card" href="#" data-install="browser">
+      <b>Flag AI text as you browse</b>
+      <u>Get the userscript</u>
+    </a>
+    <a class="card mail" href="#" data-install="gmail">
+      <b>Label AI-written mail in Gmail</b>
+      <span>Labels new inbox mail every 15 minutes.</span>
+      <u>Set up the Gmail labeller</u>
+    </a>
+  </nav>
+
+  <footer>
+    <p>Pink: AI-written. Yellow: AI-edited. Darker: more confident. Your text is not stored. <button type="button" class="forget" id="forget">Forget my key</button></p>
+  </footer>
+</main>
+
+<script>
+const BASE = "https://vrbm.net/mesmer-3f52212c";
+const STORE = "mesmer-key";
+let KEY = "", API = "";
+const $ = id => document.getElementById(id);
+const t = $("t"), go = $("go"), statusEl = $("status");
+const NAMES = { human: "Human.", ai: "AI-written.", ai_edited: "AI-edited." };
+const SUBS = { human: "Reads as written by a person.", ai: "Reads as generated by an AI model.", ai_edited: "Reads as human writing reworked by AI." };
+
+function words(s) { return (s.trim().match(/\S+/g) || []).length; }
+function updateCount() { const n = words(t.value); $("count").textContent = n ? n + (n === 1 ? " word" : " words") : ""; }
+t.addEventListener("input", updateCount);
+
+function setStatus(msg, err) { statusEl.textContent = msg || ""; statusEl.className = "status" + (err ? " err" : ""); }
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const pct = x => Math.round((x || 0) * 100);
+
+// The key comes from a pasted link, a bare key, or this page's #fragment (never sent to a server).
+function parseKey(s) {
+  const m = String(s).trim().match(/(?:\/k\/|^#?)([A-Za-z0-9_-]{16,64})\/?$/);
+  return m ? m[1] : "";
+}
+function useKey(key) {
+  KEY = key; API = key ? BASE + "/k/" + key + "/api/" : "";
+  $("keybox").hidden = !!key;
+  document.querySelectorAll("[data-install]").forEach(a => {
+    a.href = key ? BASE + "/k/" + key + "/install#" + a.dataset.install : "#keybox";
+  });
+  // Warm the model so the first check is quick.
+  if (key) fetch(API + "status").catch(() => {});
+}
+const fromHash = parseKey(location.hash);
+if (fromHash) { localStorage.setItem(STORE, fromHash); history.replaceState(null, "", location.pathname); }
+useKey(fromHash || parseKey(localStorage.getItem(STORE) || ""));
+$("keybox").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const key = parseKey($("k").value);
+  if (!key) { setStatus("That isn't a Mesmer link or key.", true); return; }
+  localStorage.setItem(STORE, key); $("k").value = ""; setStatus(""); useKey(key);
+});
+$("forget").addEventListener("click", () => { localStorage.removeItem(STORE); useKey(""); setStatus("Key removed from this browser."); });
+
+async function check() {
+  const text = t.value;
+  if (!API) { setStatus("Add your Mesmer link first.", true); $("k").focus(); return; }
+  if (words(text) < 8) { setStatus("Too short. Paste a few sentences.", true); return; }
+  go.disabled = true; setStatus("Checking…");
+  try {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const r = await fetch(API + "detect", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ text }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 503 && j.warming) {
+        setStatus("Loading the model, about a minute…");
+        await new Promise(res => setTimeout(res, 8000));
+        continue;
+      }
+      if (!r.ok) { setStatus(j.error ? "Couldn't check: " + j.error + "." : "Couldn't check (error " + r.status + "). Try again.", true); return; }
+      render(j); setStatus(""); return;
+    }
+    setStatus("Model didn't load. Try again in a few minutes.", true);
+  } catch (e) {
+    setStatus("Couldn't reach the server, or the key is wrong.", true);
+  } finally { go.disabled = false; }
+}
+
+function render(j) {
+  const v = j.verdict || "human", p = j.probs || {};
+  const w = $("vword"); w.textContent = NAMES[v] || v; w.className = v;
+  $("vsub").textContent = SUBS[v] || "";
+  const [h, a, e] = [pct(p.human), pct(p.ai), pct(p.ai_edited)];
+  const sp = $("split").children; sp[0].style.width = h + "%"; sp[1].style.width = a + "%"; sp[2].style.width = e + "%";
+  $("legend").innerHTML =
+    `<span><i class="sw" style="background:var(--green)"></i>Human <em>${h}%</em></span>` +
+    `<span><i class="sw" style="background:var(--pink)"></i>AI-written <em>${a}%</em></span>` +
+    `<span><i class="sw" style="background:var(--yellow)"></i>AI-edited <em>${e}%</em></span>`;
+  const sents = j.sentences || [];
+  let flagged = 0;
+  const body = sents.map(s => {
+    const txt = esc(s.text || "");
+    if (s.label && s.label !== "human") {
+      flagged++;
+      const strength = Math.max(0.35, Math.min(1, s.p || 0.6)).toFixed(2);
+      return `<mark class="${s.label}" style="--s:${strength}" title="${s.label === "ai" ? "AI-written" : "AI-edited"}, ${pct(s.p)}%">${txt}</mark>`;
+    }
+    return txt;
+  }).join(" ");
+  const note = sents.length
+    ? `${flagged} of ${sents.length} sentence${sents.length === 1 ? "" : "s"} flagged.${j.words ? " " + j.words + " words checked." : ""}`
+    : "";
+  $("marked").innerHTML = (body || esc(t.value)) + (note ? `<span class="note">${note}</span>` : "");
+  $("result").classList.remove("show"); void $("result").offsetWidth; $("result").classList.add("show");
+  $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+go.addEventListener("click", check);
+t.addEventListener("keydown", ev => { if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") { ev.preventDefault(); check(); } });
+$("clear").addEventListener("click", () => { t.value = ""; updateCount(); $("result").classList.remove("show"); setStatus(""); t.focus(); });
+$("paste").addEventListener("click", async () => {
+  try { const s = await navigator.clipboard.readText(); if (!s.trim()) { setStatus("Your clipboard is empty.", true); return; } t.value = s; updateCount(); check(); }
+  catch { setStatus("Clipboard blocked. Paste with ⌘V.", true); t.focus(); }
+});
+</script>
+</body>
+</html>
